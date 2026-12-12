@@ -5,7 +5,7 @@
 	<key>CFBundleName</key>
 	<string>LockInput</string>
 	<key>CFBundleDisplayName</key>
-	<string>输入法锁定</string>
+	<string>LockInput</string>
 	<key>LSUIElement</key>
 	<true/>
 </dict>

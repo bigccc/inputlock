@@ -26,5 +26,54 @@
 "language.de" = "Deutsch";
 "language.ja" = "日本語";
 
-/* Accessibility */
-"accessibility.lockIcon" = "入力ロック状態";
+/* Lock state */
+"status.unknown" = "不明";
+"status.restoring" = "ロックを復元中";
+"status.selecting" = "入力ソースを切り替え中";
+"status.lockedTarget" = "ロック中 · %@";
+"status.correcting" = "%@ に戻しています";
+"status.paused" = "一時停止中 · %@";
+"status.current" = "現在の入力 · %@";
+"status.temporaryASCII" = "一時入力 · %@";
+"status.resumeTime" = "%@ にロックを再開します。";
+"status.resumeApp" = "「%@」から別のアプリに移るとロックを再開します。";
+"status.secureInput" = "セキュア入力が終了するとロックを再開します。";
+"status.blocked" = "切り替えが続いたため、ロックを一時停止しました。";
+"status.missing" = "この入力ソースを有効にするとロックを再開します。";
+"status.switchFailed" = "「%@」に切り替えられませんでした。";
+"status.noSources" = "利用可能な入力ソースがありません";
+
+/* Actions */
+"button.cancel" = "キャンセル";
+"button.forget" = "設定を消去";
+"button.retry" = "再試行";
+
+/* Pausing */
+"pause.menu" = "一時停止";
+"pause.manual" = "手動で再開するまで一時停止";
+"pause.resume" = "ロック再開";
+"pause.five" = "5分間停止";
+"pause.fifteen" = "15分間停止";
+"pause.application" = "「%@」を離れるまで停止";
+
+/* Preferences */
+"settings.title" = "設定";
+"settings.back" = "入力ソース一覧に戻る";
+"settings.showCurrent" = "メニューバーに入力ソースを表示";
+"settings.shortcuts" = "グローバルショートカット";
+
+/* Login items */
+"login.approval" = "システム設定でログイン時の起動を許可してください。";
+"login.failed" = "ログイン項目を更新できません。システム設定を確認してください。";
+"login.settings" = "ログイン項目を開く";
+
+/* Keyboard shortcuts */
+"shortcut.lock" = "ロック／解除";
+"shortcut.pause" = "一時停止／再開";
+"shortcut.failed" = "%@ を登録できません。ほかのショートカットと重複していないか確認してください。";
+
+/* Input source rows */
+"source.current" = "現在の入力";
+"source.target" = "ロック対象";
+"source.hint" = "この入力ソースに切り替えてロック";
+"source.lock" = "「%@」に切り替えてロック";

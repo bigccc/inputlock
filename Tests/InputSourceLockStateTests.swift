@@ -3,21 +3,22 @@ import XCTest
 
 @testable import lockinput
 
+@MainActor
 final class InputSourceLockStateTests: XCTestCase {
     func testLockState() {
         var state = InputSourceLockState()
 
         XCTAssertFalse(state.isLocked)
-        XCTAssertFalse(state.matchesLockedInputSourceID("com.apple.keylayout.ABC"))
+        XCTAssertFalse(state.matchesLockedInputSourceID("abc"))
 
-        state.lock(inputSourceID: "com.apple.keylayout.ABC")
+        state.lock(.abc)
         XCTAssertTrue(state.isLocked)
-        XCTAssertTrue(state.matchesLockedInputSourceID("com.apple.keylayout.ABC"))
+        XCTAssertTrue(state.matchesLockedInputSourceID("abc"))
         XCTAssertFalse(state.matchesLockedInputSourceID("com.apple.inputmethod.SCIM.ITABC"))
 
         state.unlock()
         XCTAssertFalse(state.isLocked)
-        XCTAssertFalse(state.matchesLockedInputSourceID("com.apple.keylayout.ABC"))
+        XCTAssertFalse(state.matchesLockedInputSourceID("abc"))
     }
 
     func testStartupLockPreferenceDefaultsToEnabledAndPersistsLockedSource() {
@@ -102,7 +103,9 @@ final class InputSourceLockStateTests: XCTestCase {
     private func makeDefaults() -> UserDefaults {
         let suiteName = "InputSourceLockStateTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
+        addTeardownBlock {
+            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+        }
         return defaults
     }
 }

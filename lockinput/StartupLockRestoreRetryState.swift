@@ -5,7 +5,15 @@ enum StartupLockRestoreAction: Equatable {
 }
 
 struct StartupLockRestoreRetryState {
-    private var retriesRemaining: Int = 15
+    private var retriesRemaining = 15
+    private var selectionRequestsRemaining = 3
+
+    // Waiting for login-time source discovery should not imply 16 switch requests.
+    mutating func reserveSelectionRequest() -> Bool {
+        guard selectionRequestsRemaining > 0 else { return false }
+        selectionRequestsRemaining -= 1
+        return true
+    }
 
     mutating func action(afterInputSourceSelectionSucceeded succeeded: Bool) -> StartupLockRestoreAction {
         guard !succeeded else { return .restored }

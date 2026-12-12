@@ -26,5 +26,54 @@
 "language.de" = "Deutsch";
 "language.ja" = "日本語";
 
-/* Accessibility */
-"accessibility.lockIcon" = "Eingabesperre-Status";
+/* Lock state */
+"status.unknown" = "Unbekannt";
+"status.restoring" = "Sperre wiederherstellen";
+"status.selecting" = "Eingabequelle wechseln";
+"status.lockedTarget" = "Gesperrt · %@";
+"status.correcting" = "Zurück zu %@";
+"status.paused" = "Pausiert · %@";
+"status.current" = "Aktuell · %@";
+"status.temporaryASCII" = "Vorübergehend · %@";
+"status.resumeTime" = "Sperre wird um %@ fortgesetzt.";
+"status.resumeApp" = "Beim Verlassen von „%@“ wird die Sperre fortgesetzt.";
+"status.secureInput" = "Nach Ende der sicheren Eingabe wird die Sperre fortgesetzt.";
+"status.blocked" = "Nach mehreren Wechseln wurde die Sperre pausiert.";
+"status.missing" = "Diese Eingabequelle ist nicht verfügbar. Aktivieren Sie sie wieder.";
+"status.switchFailed" = "Wechsel zu „%@“ fehlgeschlagen.";
+"status.noSources" = "Keine Eingabequellen verfügbar";
+
+/* Actions */
+"button.cancel" = "Abbrechen";
+"button.forget" = "Entfernen";
+"button.retry" = "Erneut versuchen";
+
+/* Pausing */
+"pause.menu" = "Pause";
+"pause.manual" = "Bis zur manuellen Fortsetzung pausieren";
+"pause.resume" = "Fortsetzen";
+"pause.five" = "5 Minuten pausieren";
+"pause.fifteen" = "15 Minuten pausieren";
+"pause.application" = "Bis zum Verlassen von „%@“ pausieren";
+
+/* Preferences */
+"settings.title" = "Einstellungen";
+"settings.back" = "Zurück zu den Eingabequellen";
+"settings.showCurrent" = "Aktuelle Eingabe in der Menüleiste zeigen";
+"settings.shortcuts" = "Globale Kurzbefehle";
+
+/* Login items */
+"login.approval" = "Bitte erlauben Sie den Start bei der Anmeldung in den Systemeinstellungen.";
+"login.failed" = "Anmeldeobjekt konnte nicht geändert werden. Prüfen Sie die Systemeinstellungen.";
+"login.settings" = "Anmeldeobjekte öffnen";
+
+/* Keyboard shortcuts */
+"shortcut.lock" = "Sperren oder entsperren";
+"shortcut.pause" = "Pausieren oder fortsetzen";
+"shortcut.failed" = "%@ ist nicht verfügbar. Prüfen Sie mögliche Konflikte.";
+
+/* Input source rows */
+"source.current" = "Aktuelle Eingabe";
+"source.target" = "Sperrziel";
+"source.hint" = "Zu dieser Eingabequelle wechseln und sie sperren";
+"source.lock" = "Zu „%@“ wechseln und sperren";

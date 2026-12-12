@@ -1,88 +1,107 @@
 #!/bin/bash
+# Build with Xcode first. Use --no-finder to package without opening a Finder window.
+set -euo pipefail
 
-# LockInput DMG 打包脚本
-# 用法: ./scripts/create-dmg.sh
+cd "$(dirname "$0")/.."
+APP_PATH=${APP_PATH:-build/Build/Products/Release/lockinput.app}
+OUTPUT_DIR=${OUTPUT_DIR:-.}
+if (( $# > 1 )); then
+    echo "Usage: $0 [--no-finder]" >&2
+    exit 2
+fi
+case "${1:-}" in
+    "") layout=true ;;
+    --no-finder) layout=false ;;
+    *) echo "Usage: $0 [--no-finder]" >&2; exit 2 ;;
+esac
 
-set -e
-
-APP_NAME="LockInput"
-DMG_NAME="LockInput"
-VERSION="1.1.1"
-BUILD_DIR="build/Build/Products/Release"
-APP_PATH="$BUILD_DIR/lockinput.app"
-DMG_PATH="$DMG_NAME-$VERSION.dmg"
-TEMP_DMG="temp_$DMG_NAME.dmg"
-VOLUME_NAME="$APP_NAME $VERSION"
-
-echo "📦 Creating DMG for $APP_NAME..."
-
-# 检查 app 是否存在
-if [ ! -d "$APP_PATH" ]; then
-    echo "❌ Error: $APP_PATH not found!"
-    echo "Please build the app first:"
-    echo "  xcodebuild -project lockinput.xcodeproj -scheme lockinput -configuration Release -derivedDataPath build clean build"
+if [[ ! -f "$APP_PATH/Contents/Info.plist" || ! -x "$APP_PATH/Contents/MacOS/lockinput" ]]; then
+    echo "Missing $APP_PATH. Build the Release scheme first." >&2
+    exit 1
+fi
+VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$APP_PATH/Contents/Info.plist")
+if [[ ! "$VERSION" =~ ^[0-9]+([.][0-9]+){0,2}$ ]]; then
+    echo "Invalid application version." >&2
     exit 1
 fi
 
-# 清理旧文件
-rm -f "$DMG_PATH" "$TEMP_DMG"
-rm -rf dmg_temp
+VOLUME_NAME="LockInput $VERSION"
+mkdir -p "$OUTPUT_DIR"
+OUTPUT_DIR=$(cd "$OUTPUT_DIR" && pwd)
+DMG_PATH="$OUTPUT_DIR/LockInput-$VERSION.dmg"
+if [[ -d "$DMG_PATH" ]]; then
+    echo "Expected a file at $DMG_PATH, found a directory." >&2
+    exit 1
+fi
+WORK=$(mktemp -d "$OUTPUT_DIR/.lockinput-dmg.XXXXXX")
+MOUNT="$WORK/mounted"
+mounted=false
 
-# 创建临时目录
-mkdir -p dmg_temp
-cp -R "$APP_PATH" dmg_temp/
+cleanup() {
+    if $mounted && ! hdiutil detach "$MOUNT" >/dev/null; then
+        echo "Could not detach $MOUNT. Preserving $WORK." >&2
+        return
+    fi
+    if [[ -d "$MOUNT" && "$(stat -f %d "$MOUNT")" != "$(stat -f %d "$WORK")" ]]; then
+        echo "Volume still mounted at $MOUNT. Preserving $WORK." >&2
+        return
+    fi
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 
-# 创建 Applications 符号链接
-ln -s /Applications dmg_temp/Applications
+mkdir "$WORK/stage"
+ditto "$APP_PATH" "$WORK/stage/lockinput.app"
+ln -s /Applications "$WORK/stage/Applications"
 
-# 创建临时 DMG
-echo "📀 Creating temporary DMG..."
-hdiutil create -srcfolder dmg_temp -volname "$VOLUME_NAME" -fs HFS+ \
-    -fsargs "-c c=64,a=16,e=16" -format UDRW "$TEMP_DMG"
+if $layout; then
+    hdiutil create -srcfolder "$WORK/stage" -volname "$VOLUME_NAME" -fs HFS+ \
+        -format UDRW "$WORK/editable.dmg"
+    mkdir "$MOUNT"
+    hdiutil attach -noautoopen -readwrite -mountpoint "$MOUNT" "$WORK/editable.dmg"
+    mounted=true
 
-# 挂载临时 DMG
-echo "💿 Mounting DMG..."
-DEVICE=$(hdiutil attach -readwrite -noverify "$TEMP_DMG" | grep "/Volumes/$VOLUME_NAME" | awk '{print $1}')
-MOUNT_POINT="/Volumes/$VOLUME_NAME"
-
-# 等待挂载完成
-sleep 2
-
-# 设置窗口样式 (使用 AppleScript)
-echo "🎨 Setting window style..."
-osascript <<EOF
-tell application "Finder"
-    tell disk "$VOLUME_NAME"
-        open
-        set current view of container window to icon view
-        set toolbar visible of container window to false
-        set statusbar visible of container window to false
-        set bounds of container window to {400, 100, 1000, 500}
-        set viewOptions to the icon view options of container window
-        set arrangement of viewOptions to not arranged
-        set icon size of viewOptions to 100
-        set position of item "lockinput.app" of container window to {150, 200}
-        set position of item "Applications" of container window to {450, 200}
-        close
-        open
-        update without registering applications
-        delay 2
+    osascript - "$MOUNT" "$VOLUME_NAME" <<'APPLESCRIPT'
+on run argv
+    set sourceFolder to POSIX file (item 1 of argv) as alias
+    set volumeName to item 2 of argv
+    tell application "Finder"
+        set imageDisk to disk volumeName
+        if (imageDisk as alias) is not sourceFolder then error "Unexpected mount point"
+        tell imageDisk
+            open
+            set current view of container window to icon view
+            set toolbar visible of container window to false
+            set statusbar visible of container window to false
+            set bounds of container window to {400, 100, 1000, 500}
+            set viewOptions to the icon view options of container window
+            set arrangement of viewOptions to not arranged
+            set icon size of viewOptions to 100
+            set position of item "lockinput.app" of container window to {150, 200}
+            set position of item "Applications" of container window to {450, 200}
+            close
+            open
+            update without registering applications
+            delay 2
+            close
+        end tell
     end tell
-end tell
-EOF
+end run
+APPLESCRIPT
 
-# 同步并卸载
-sync
-hdiutil detach "$DEVICE"
+    sync
+    hdiutil detach "$MOUNT"
+    mounted=false
+    hdiutil convert "$WORK/editable.dmg" -format UDZO -imagekey zlib-level=9 -o "$WORK/final.dmg"
+elif diskutil image create from --help >/dev/null 2>&1; then
+    diskutil image create from --format UDZO --volumeName "$VOLUME_NAME" "$WORK/stage" "$WORK/final.dmg"
+else
+    hdiutil create -srcfolder "$WORK/stage" -volname "$VOLUME_NAME" -fs HFS+ \
+        -format UDZO -imagekey zlib-level=9 "$WORK/final.dmg"
+fi
 
-# 转换为压缩 DMG
-echo "🗜️ Compressing DMG..."
-hdiutil convert "$TEMP_DMG" -format UDZO -imagekey zlib-level=9 -o "$DMG_PATH"
-
-# 清理临时文件
-rm -f "$TEMP_DMG"
-rm -rf dmg_temp
-
-echo ""
-echo "✅ DMG created successfully: $DMG_PATH"
-echo "📊 Size: $(du -h "$DMG_PATH" | cut -f1)"
+# Replace any earlier package only once the new image is complete and verified.
+hdiutil verify "$WORK/final.dmg" >/dev/null
+mv -f "$WORK/final.dmg" "$DMG_PATH"
+echo "Created $DMG_PATH ($(du -h "$DMG_PATH" | cut -f1))"

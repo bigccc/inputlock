@@ -1,16 +1,8 @@
-//
-//  lockinputApp.swift
-//  lockinput
-//
-//  Created by dave on 2025/12/19.
-//
-
-import SwiftUI
-import ServiceManagement
 import Combine
+import SwiftUI
 
 @main
-struct lockinputApp: App {
+struct LockInputApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
@@ -20,96 +12,91 @@ struct lockinputApp: App {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
-    var statusItem: NSStatusItem!
-    var popover: NSPopover!
-    var inputManager = InputMethodManager.shared
-    var languageManager = LanguageManager.shared
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private let popover = NSPopover()
+    private var inputMonitor: InputSourceMonitor?
+    private lazy var inputManager = InputMethodManager.shared
+    private let languageManager = LanguageManager.shared
+    private lazy var login = LoginItemManager()
+    private lazy var quickMenu = QuickMenuController(manager: inputManager, language: languageManager)
+    private lazy var shortcuts = GlobalShortcuts { [weak self] shortcut in
+        switch shortcut {
+        case .toggleLock:
+            self?.inputManager.toggle()
+        case .togglePause:
+            self?.inputManager.togglePause()
+        }
+    }
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setupStatusBar()
-        setupPopover()
-
+        // Hosted tests use their own simulated sources and must not restore a real user's lock.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         NSApp.setActivationPolicy(.accessory)
+        inputMonitor = InputSourceMonitor(manager: inputManager)
+        popover.behavior = .transient
+        popover.contentViewController = NSHostingController(
+            rootView: ContentView(
+                inputManager: inputManager, languageManager: languageManager,
+                login: login, shortcuts: shortcuts
+            ))
+        setupStatusBar()
     }
 
-    func setupStatusBar() {
+    private func setupStatusBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-
         if let button = statusItem.button {
-            updateStatusBarIcon()
+            button.target = self
             button.action = #selector(togglePopover)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
+        updateStatusBar()
+        inputManager.objectWillChange
+            .merge(with: languageManager.objectWillChange)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.updateStatusBar() }
+            .store(in: &cancellables)
 
-        inputManager.$isLocked.receive(on: RunLoop.main).sink { [weak self] _ in
-            self?.updateStatusBarIcon()
-        }.store(in: &cancellables)
+        NotificationCenter.default.publisher(
+            for: UserDefaults.didChangeNotification, object: UserDefaults.standard
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in self?.updateStatusBar() }
+        .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.languageManager.applyLanguage() }
+            .store(in: &cancellables)
     }
 
-    func updateStatusBarIcon() {
-        if let button = statusItem.button {
-            let symbolName = inputManager.isLocked ? "lock.fill" : "lock.open"
-            let accessibilityDesc = "accessibility.lockIcon".localized(with: languageManager)
-            button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityDesc)
-        }
-    }
-
-    func setupPopover() {
-        popover = NSPopover()
-        popover.contentSize = NSSize(width: 280, height: 360)
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(rootView: ContentView())
-    }
-
-    @objc func togglePopover(_ sender: AnyObject?) {
+    private func updateStatusBar() {
         guard let button = statusItem.button else { return }
+        let state = LockPresentation(inputManager, language: languageManager)
+        state.apply(to: button, showName: UserDefaults.standard.bool(forKey: "showInputSourceName"))
+    }
 
-        if let event = NSApp.currentEvent {
-            if event.type == .rightMouseUp {
-                showContextMenu()
-                return
-            }
-        }
-
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        guard let button = statusItem.button else { return }
+        let event = NSApp.currentEvent
+        let contextClick =
+            event?.type == .rightMouseUp
+            || (event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true)
         if popover.isShown {
             popover.performClose(sender)
+            if !contextClick { return }
+        }
+
+        inputMonitor?.updateForegroundApplication()
+        inputManager.availableInputSourcesDidChange()
+        if contextClick {
+            statusItem.menu = quickMenu.makeMenu()
+            statusItem.button?.performClick(nil)
+            statusItem.menu = nil
         } else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
         }
-    }
-
-    func showContextMenu() {
-        let menu = NSMenu()
-
-        let lockTitle = inputManager.isLocked
-            ? "menu.unlock".localized(with: languageManager)
-            : "menu.lockCurrent".localized(with: languageManager)
-        let lockItem = NSMenuItem(
-            title: lockTitle,
-            action: #selector(toggleLock),
-            keyEquivalent: ""
-        )
-        menu.addItem(lockItem)
-
-        menu.addItem(NSMenuItem.separator())
-
-        let quitTitle = "menu.quit".localized(with: languageManager)
-        let quitItem = NSMenuItem(title: quitTitle, action: #selector(quit), keyEquivalent: "q")
-        menu.addItem(quitItem)
-
-        statusItem.menu = menu
-        statusItem.button?.performClick(nil)
-        statusItem.menu = nil
-    }
-
-    @objc func toggleLock() {
-        inputManager.toggle()
-    }
-
-    @objc func quit() {
-        NSApp.terminate(nil)
     }
 }

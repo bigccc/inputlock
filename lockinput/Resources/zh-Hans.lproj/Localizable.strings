@@ -14,7 +14,7 @@
 "menu.quit" = "退出";
 
 /* Settings */
-"settings.launchAtLogin" = "开机启动";
+"settings.launchAtLogin" = "登录时启动";
 "settings.restoreLockOnLaunch" = "启动时恢复上次锁定";
 "settings.language" = "语言";
 
@@ -26,5 +26,54 @@
 "language.de" = "Deutsch";
 "language.ja" = "日本語";
 
-/* Accessibility */
-"accessibility.lockIcon" = "输入法锁定状态";
+/* Lock state */
+"status.unknown" = "无法读取";
+"status.restoring" = "正在恢复锁定";
+"status.selecting" = "正在切换输入法";
+"status.lockedTarget" = "已锁定 · %@";
+"status.correcting" = "正在切回 · %@";
+"status.paused" = "已暂停 · %@";
+"status.current" = "当前输入 · %@";
+"status.temporaryASCII" = "临时英文 · %@";
+"status.resumeTime" = "将在 %@ 恢复锁定。";
+"status.resumeApp" = "离开“%@”后恢复锁定。";
+"status.secureInput" = "系统正在使用安全输入，结束后将恢复锁定。";
+"status.blocked" = "多次切回未能保持，已停止自动切换。";
+"status.missing" = "目标输入法不可用，重新启用后将恢复锁定。";
+"status.switchFailed" = "未能切换到“%@”。";
+"status.noSources" = "没有可用的输入法";
+
+/* Actions */
+"button.cancel" = "取消";
+"button.forget" = "清除记录";
+"button.retry" = "重试";
+
+/* Pausing */
+"pause.menu" = "暂停锁定";
+"pause.manual" = "暂停，直到手动恢复";
+"pause.resume" = "恢复锁定";
+"pause.five" = "暂停 5 分钟";
+"pause.fifteen" = "暂停 15 分钟";
+"pause.application" = "暂停至离开“%@”";
+
+/* Preferences */
+"settings.title" = "设置";
+"settings.back" = "返回输入法列表";
+"settings.showCurrent" = "在菜单栏显示当前输入法";
+"settings.shortcuts" = "全局快捷键";
+
+/* Login items */
+"login.approval" = "请在系统设置中允许登录时启动。";
+"login.failed" = "无法更新登录项，请检查系统设置。";
+"login.settings" = "打开登录项设置";
+
+/* Keyboard shortcuts */
+"shortcut.lock" = "锁定或解锁";
+"shortcut.pause" = "暂停或恢复锁定";
+"shortcut.failed" = "无法注册 %@，请检查快捷键冲突。";
+
+/* Input source rows */
+"source.current" = "当前输入";
+"source.target" = "锁定目标";
+"source.hint" = "切换并锁定此输入法";
+"source.lock" = "切换并锁定“%@”";

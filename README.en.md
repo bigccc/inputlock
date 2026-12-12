@@ -1,47 +1,51 @@
 # LockInput
 
-Default README: [简体中文](README.md)
+[简体中文](README.md) | English | [Français](README.fr.md) | [Deutsch](README.de.md) | [日本語](README.ja.md)
 
-Other languages: English | [Français](README.fr.md) | [Deutsch](README.de.md) | [日本語](README.ja.md)
+LockInput is a lightweight macOS menu bar app that brings you back to a chosen input source when another app changes it. Pause the lock when you need to type in a different language.
 
-LockInput is a lightweight macOS menu bar app that locks the current input method and helps prevent accidental input source switching while writing, coding, or moving between apps.
+The screenshots use sample input sources. The lock marks your saved target. The checkmark shows what you are typing with right now.
 
-## Features
-
-- Locks the current input method and switches back if another source becomes active
-- Allows Caps Lock to temporarily switch to an ABC/ASCII layout while a Chinese-style input method is locked
-- Runs in the menu bar without a Dock icon
-- Left-click opens the input source panel; right-click opens quick actions
-- Supports English, 简体中文, Français, Deutsch, and 日本語
-- Supports launch at login on macOS 13.0 or later
-
-## Requirements
-
-- macOS 12.0 Monterey or later
-- Launch at login requires macOS 13.0 or later
+<img src="docs/screenshots/en-temporary.png" width="320" alt="Pinyin remains locked while ABC is active"> <img src="docs/screenshots/en-settings.png" width="320" alt="Language, login, restore and shortcut preferences">
 
 ## Installation
 
-Install from GitHub Releases:
+Requires macOS 12 Monterey or later. Launch at login requires macOS 13 or later.
 
-1. Open the [Releases](https://github.com/bigccc/inputlock/releases) page.
-2. Download the latest `LockInput-1.0.dmg`.
-3. Open the DMG and drag `lockinput.app` to `Applications`.
-4. Launch LockInput from `Applications`.
+1. Choose a version on [GitHub Releases](https://github.com/bigccc/inputlock/releases). Check the release notes and download the corresponding DMG.
+2. Open the DMG and drag `lockinput.app` to Applications.
+3. Launch LockInput from Applications. Look for the lock in your menu bar. The app has no Dock icon.
 
-The current release is not Apple-notarized. If macOS blocks the first launch, allow it in System Settings > Privacy & Security, or Control-click the app and choose Open.
+This guide describes the source in this repository. Check the notes for your release for feature availability, signing and notarization. Local builds do not run Apple notarization automatically.
 
 ## Usage
 
-- Left-click the menu bar lock icon to open the main panel
-- Right-click the menu bar lock icon to open the quick actions menu
-- Click an input method in the list to switch to it and lock it
-- Use the Lock / Unlock button to lock the current source or release the lock
-- When a Chinese-style input method is locked, press Caps Lock to temporarily use an ABC/ASCII layout; switching back to the locked source keeps the lock active
-- Change the interface language from the language menu at the bottom
-- Enable Launch at Login to start the app automatically after login on macOS 13.0+
+- **Lock a source** by clicking the menu bar icon and choosing a source from the list. The Lock button keeps your current source. Right-click or Control-click the icon for quick actions.
+- **Type temporarily with an ASCII layout** by using Caps Lock when you have locked an input method such as Pinyin. Enable the corresponding Caps Lock option in macOS Input Sources first. Switching to ABC this way keeps the original lock.
+- **Pause** until you resume manually, for 5 or 15 minutes, or until you leave the current app. For example, pause while in Terminal, choose ABC, then switch to your document to restore Pinyin. Returning to Terminal later will not automatically pause the lock.
+- **Unlock** to stop automatic correction, cancel pending recovery and forget the saved target. The active source stays as it is.
+- If switching fails, LockInput keeps your previously confirmed target. Re-enable a removed input source to restore its lock. If another tool repeatedly changes the source, automatic correction pauses so you can resolve the conflict and retry.
 
-## Run From Source
+## Settings and shortcuts
+
+Open Settings at the bottom of the panel to change the interface language, show the current input source in the menu bar or manage startup. Restore Lock at Launch is on by default. Launch at Login is a separate system setting. If approval is pending, use the link to Login Items.
+
+Both global shortcuts are off by default. Enable them independently in Settings.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌥⌘L | Lock the current source or unlock |
+| ⌃⌥⌘P | Pause or resume an existing lock |
+
+A shortcut that cannot be registered stays off and displays a warning. Temporary pauses last only for the current run of the app.
+
+## Privacy and compatibility
+
+LockInput reads the system input sources, Caps Lock state, secure input state and foreground app. It does not read or transmit typed text. Settings and the saved source identifier stay on your Mac. The foreground app name and process ID stay in memory. Only enabled shortcut combinations are registered.
+
+Automatic switching pauses while macOS reports secure input. This signal does not cover every password field. LockInput can distinguish only the sources reported by macOS. Some third-party input methods use the same source for several internal language modes.
+
+## Build and test
 
 ```bash
 git clone https://github.com/bigccc/inputlock.git
@@ -49,66 +53,33 @@ cd inputlock
 open lockinput.xcodeproj
 ```
 
-Select the `lockinput` scheme in Xcode, then run the app.
-
-## Build a Release Package
-
-If `xcodebuild` points to Command Line Tools, switch to full Xcode:
+Use the `lockinput` scheme in Xcode. To build from Terminal, select full Xcode for the current shell and run the following commands.
 
 ```bash
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -project lockinput.xcodeproj -scheme lockinput \
+  -destination 'platform=macOS' -derivedDataPath build-test test
+xcodebuild -project lockinput.xcodeproj -scheme lockinput \
+  -configuration Release -destination 'generic/platform=macOS' \
+  -derivedDataPath build clean build
+./scripts/create-dmg.sh --no-finder
+app=build/Build/Products/Release/lockinput.app
+version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+./scripts/verify-dmg.sh "LockInput-$version.dmg" "$app"
 ```
 
-Build the Release app:
+The script reads the app version and produces `LockInput-<version>.dmg`. Omit `--no-finder` to arrange the installer window with Finder. Rebuild all macOS app icon sizes with `swift scripts/generate-app-icon.swift`.
 
-```bash
-xcodebuild -project lockinput.xcodeproj \
-           -scheme lockinput \
-           -configuration Release \
-           -derivedDataPath build \
-           clean build
-```
+## Project structure
 
-Create the DMG:
+- `lockinputApp.swift`, `ContentView.swift`, `SettingsView.swift` and `QuickMenuController.swift` manage the menu bar, panel, preferences and context menu.
+- `InputMethodManager.swift` coordinates locking, pausing and recovery. `InputSourceLockState.swift` determines the lock status.
+- `KeyboardInputSource.swift` wraps the Carbon input source APIs. `InputSourceMonitor.swift` observes input source, app and session changes.
+- `GlobalShortcuts.swift`, `LoginItemManager.swift` and `LanguageManager.swift` manage keyboard shortcuts, login items and the interface language.
+- `Tests/` contains XCTest cases. `scripts/` contains the DMG and icon tools.
 
-```bash
-./scripts/create-dmg.sh
-```
-
-The generated file is:
-
-```text
-LockInput-1.0.dmg
-```
-
-## Project Structure
-
-```text
-lockinput/
-├── lockinputApp.swift        # App entry point and menu bar setup
-├── ContentView.swift         # Main panel UI
-├── InputMethodManager.swift  # Input source discovery, switching, and lock enforcement
-├── InputSourceLockState.swift # Lock state model
-├── LanguageManager.swift     # Runtime language switching
-├── Info.plist                # App metadata
-├── Assets.xcassets/          # Icons and assets
-└── Resources/
-    ├── en.lproj/             # English
-    ├── zh-Hans.lproj/        # Simplified Chinese
-    ├── fr.lproj/             # French
-    ├── de.lproj/             # German
-    └── ja.lproj/             # Japanese
-```
-
-## Localization
-
-To add a language:
-
-1. Create a new `.lproj` folder under `lockinput/Resources/`.
-2. Copy an existing `Localizable.strings` file and translate it.
-3. Add the language code to `knownRegions` in `lockinput.xcodeproj/project.pbxproj`.
-4. Add the language to the `AppLanguage` enum in `LanguageManager.swift`.
+To add a language, create a matching `.lproj` folder in `lockinput/Resources/` and translate `Localizable.strings`, preserving placeholders. Add the language to the project's `knownRegions` and to `AppLanguage` in `LanguageManager.swift`. Add the language name to each translation.
 
 ## License
 
-This repository does not currently include a separate `LICENSE` file.
+The repository does not currently include a separate `LICENSE` file.

@@ -26,5 +26,54 @@
 "language.de" = "Deutsch";
 "language.ja" = "日本語";
 
-/* Accessibility */
-"accessibility.lockIcon" = "Input Lock Status";
+/* Lock state */
+"status.unknown" = "Unknown";
+"status.restoring" = "Restoring lock";
+"status.selecting" = "Switching input source";
+"status.lockedTarget" = "Locked · %@";
+"status.correcting" = "Restoring · %@";
+"status.paused" = "Paused · %@";
+"status.current" = "Current input · %@";
+"status.temporaryASCII" = "Temporary input · %@";
+"status.resumeTime" = "Lock resumes at %@.";
+"status.resumeApp" = "Lock resumes when you leave %@.";
+"status.secureInput" = "Lock resumes when secure input ends.";
+"status.blocked" = "Repeated switches paused the lock. Try again when ready.";
+"status.missing" = "This source is unavailable. Re-enable it to resume the lock.";
+"status.switchFailed" = "Couldn’t switch to %@.";
+"status.noSources" = "No input sources available";
+
+/* Actions */
+"button.cancel" = "Cancel";
+"button.forget" = "Forget";
+"button.retry" = "Retry";
+
+/* Pausing */
+"pause.menu" = "Pause";
+"pause.manual" = "Pause until resumed";
+"pause.resume" = "Resume";
+"pause.five" = "Pause for 5 minutes";
+"pause.fifteen" = "Pause for 15 minutes";
+"pause.application" = "Pause until leaving %@";
+
+/* Preferences */
+"settings.title" = "Settings";
+"settings.back" = "Back to input sources";
+"settings.showCurrent" = "Show current input in menu bar";
+"settings.shortcuts" = "Global shortcuts";
+
+/* Login items */
+"login.approval" = "Allow launch at login in System Settings.";
+"login.failed" = "Couldn’t update login items. Check System Settings.";
+"login.settings" = "Open Login Items";
+
+/* Keyboard shortcuts */
+"shortcut.lock" = "Lock or unlock";
+"shortcut.pause" = "Pause or resume";
+"shortcut.failed" = "Couldn’t register %@. Check for shortcut conflicts.";
+
+/* Input source rows */
+"source.current" = "Current input";
+"source.target" = "Lock target";
+"source.hint" = "Switch to and lock this input source";
+"source.lock" = "Switch to and lock %@";

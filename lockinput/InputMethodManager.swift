@@ -1,348 +1,377 @@
-//
-//  InputMethodManager.swift
-//  lockinput
-//
-//  Created by dave on 2025/12/19.
-//
-
-import AppKit
-import Carbon
 import Combine
+import Foundation
 
-class InputMethodManager: ObservableObject {
+final class InputMethodManager: ObservableObject {
     static let shared = InputMethodManager()
 
-    @Published var isLocked = false
-    @Published var lockedInputSource: TISInputSource?
-    @Published var lockedInputSourceID: String?
-    @Published var currentInputSourceName: String = ""
-    @Published var availableInputSources: [TISInputSource] = []
-    @Published var isRestoreOnLaunchEnabled: Bool
-    @Published var didFailStartupLockRestore = false
+    @Published private(set) var status = InputLockStatus.unlocked
+    @Published private(set) var currentSource: KeyboardInputSource?
+    @Published private(set) var availableInputSources: [KeyboardInputSource]
+    @Published private(set) var isRestoreOnLaunchEnabled: Bool
+    @Published private(set) var selectionFailure: KeyboardInputSource?
+    @Published private(set) var foregroundApplication: ForegroundApplication?
 
-    private var lockState = InputSourceLockState()
-    private let startupLockPreferences: StartupLockPreferences
-    private var notificationObservers: [NSObjectProtocol] = []
-    private var enforcementTimer: Timer?
-    private var startupRestoreTimer: Timer?
-    private var startupRestoreRetryState = StartupLockRestoreRetryState()
-    private var isEnforcingLockedSource = false
-
-    init(startupLockPreferences: StartupLockPreferences = StartupLockPreferences()) {
-        self.startupLockPreferences = startupLockPreferences
-        self.isRestoreOnLaunchEnabled = startupLockPreferences.isRestoreOnLaunchEnabled
-        loadAvailableInputSources()
-        updateCurrentInputSourceName()
-        setupInputSourceChangeObservers()
-        restoreStartupLockIfNeeded()
-    }
-
-    deinit {
-        for observer in notificationObservers {
-            DistributedNotificationCenter.default().removeObserver(observer)
-            NotificationCenter.default.removeObserver(observer)
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+    var canPause: Bool {
+        switch status {
+        case .locked, .temporaryASCII, .correcting, .paused:
+            return true
+        default:
+            return false
         }
-        enforcementTimer?.invalidate()
-        startupRestoreTimer?.invalidate()
+    }
+    var isPaused: Bool { lockState.pause != nil }
+    var lockedInputSource: KeyboardInputSource? { lockState.target }
+    var lockedInputSourceID: String? { lockedInputSource?.id }
+    var isLocked: Bool { lockState.isLocked }
+
+    private let client: InputSourceClient
+    private let scheduler: LockScheduler
+    private let startupLockPreferences: StartupLockPreferences
+    private var lockState = InputSourceLockState()
+    private var startupRetries = StartupLockRestoreRetryState()
+    private var scheduledCheck: AnyCancellable?
+    private var pendingSelection: KeyboardInputSource?
+    private var isSelecting = false
+    private var isSessionActive = true
+
+    init(
+        startupLockPreferences: StartupLockPreferences = StartupLockPreferences(),
+        client: InputSourceClient = SystemInputSourceClient(),
+        scheduler: LockScheduler = MainRunLoopScheduler()
+    ) {
+        self.client = client
+        self.scheduler = scheduler
+        self.startupLockPreferences = startupLockPreferences
+        isRestoreOnLaunchEnabled = startupLockPreferences.isRestoreOnLaunchEnabled
+        availableInputSources = client.availableSources()
+        currentSource = client.currentSource()
+        if startupLockPreferences.restoreCandidateInputSourceID != nil {
+            attemptStartupRestore()
+        }
     }
 
-    func loadAvailableInputSources() {
-        let conditions = [
-            kTISPropertyInputSourceCategory: kTISCategoryKeyboardInputSource as Any,
-            kTISPropertyInputSourceIsSelectCapable: kCFBooleanTrue as Any
-        ] as CFDictionary
+    // MARK: - User actions
 
-        guard let sources = TISCreateInputSourceList(conditions, false)?.takeRetainedValue() as? [TISInputSource] else {
+    func toggle() {
+        if status == .selecting {
+            // Cancel the unconfirmed change, keeping any earlier lock or pause intact.
+            cancelPendingWork()
+            refreshCurrentSource()
+            reconcileLock()
+        } else if isLocked || status == .restoring || status == .restoreUnavailable {
+            unlock()
+        } else if let source = client.currentSource() {
+            lockInputSource(source)
+        }
+    }
+
+    func lockInputSource(_ source: KeyboardInputSource) {
+        guard isSessionActive else { return }
+        cancelPendingWork()
+        selectionFailure = nil
+        refreshSources()
+        refreshCurrentSource()
+        guard !source.id.isEmpty, isEnabled(source) else {
+            rejectSelection(source)
             return
         }
 
-        availableInputSources = sources.filter { source in
-            if let enabled = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled) {
-                return Unmanaged<CFBoolean>.fromOpaque(enabled).takeUnretainedValue() == kCFBooleanTrue
-            }
-            return false
-        }
-    }
-
-    func getInputSourceName(_ source: TISInputSource) -> String {
-        if let namePtr = TISGetInputSourceProperty(source, kTISPropertyLocalizedName) {
-            return Unmanaged<CFString>.fromOpaque(namePtr).takeUnretainedValue() as String
-        }
-        return "Unknown"
-    }
-
-    func getInputSourceID(_ source: TISInputSource) -> String {
-        if let idPtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) {
-            return Unmanaged<CFString>.fromOpaque(idPtr).takeUnretainedValue() as String
-        }
-        return ""
-    }
-
-    func getInputSourceType(_ source: TISInputSource) -> String {
-        if let typePtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceType) {
-            return Unmanaged<CFString>.fromOpaque(typePtr).takeUnretainedValue() as String
-        }
-        return ""
-    }
-
-    func isASCIICapableInputSource(_ source: TISInputSource) -> Bool {
-        guard let capablePtr = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsASCIICapable) else {
-            return false
-        }
-        return Unmanaged<CFBoolean>.fromOpaque(capablePtr).takeUnretainedValue() == kCFBooleanTrue
-    }
-
-    func isKeyboardLayout(_ source: TISInputSource) -> Bool {
-        getInputSourceType(source) == (kTISTypeKeyboardLayout as String)
-    }
-
-    func getCurrentInputSource() -> TISInputSource? {
-        return TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
-    }
-
-    func updateCurrentInputSourceName() {
-        if let current = getCurrentInputSource() {
-            currentInputSourceName = getInputSourceName(current)
+        if currentSource?.id == source.id {
+            confirmLock(source)
+        } else if !requestSelection(source) {
+            rejectSelection(source)
+        } else if currentSource?.id == source.id {
+            confirmLock(source)
         } else {
-            currentInputSourceName = "Unknown"
+            // A successful request may precede the input method's activation notification.
+            pendingSelection = source
+            status = .selecting
+            schedule(after: 0.35) { manager in
+                manager.refreshCurrentSource()
+                manager.finishPendingSelection()
+            }
         }
-    }
-
-    @discardableResult
-    func selectInputSource(_ source: TISInputSource) -> Bool {
-        let result = TISSelectInputSource(source)
-        updateCurrentInputSourceName()
-        return result == noErr
-    }
-
-    func lockCurrentInputSource() {
-        guard let current = getCurrentInputSource() else { return }
-        lock(source: current)
-        updateCurrentInputSourceName()
-        enforceLockedInputSource()
-    }
-
-    func lockInputSource(_ source: TISInputSource) {
-        selectInputSource(source)
-        lock(source: source)
-        updateCurrentInputSourceName()
-        enforceLockedInputSource()
     }
 
     func unlock() {
+        cancelPendingWork()
         lockState.unlock()
         startupLockPreferences.clearSavedLockedInputSource()
-        didFailStartupLockRestore = false
-        stopStartupRestoreTimer()
-        syncPublishedLockState()
-        stopEnforcementTimer()
+        selectionFailure = nil
+        status = .unlocked
+        refreshCurrentSource()
     }
 
     func setRestoreOnLaunchEnabled(_ enabled: Bool) {
         startupLockPreferences.isRestoreOnLaunchEnabled = enabled
         isRestoreOnLaunchEnabled = enabled
-        if !enabled {
-            didFailStartupLockRestore = false
-            stopStartupRestoreTimer()
+        if enabled, let lockedInputSourceID {
+            startupLockPreferences.saveLockedInputSourceID(lockedInputSourceID)
+        } else if !enabled, status == .restoring || status == .restoreUnavailable {
+            cancelPendingWork()
+            status = .unlocked
         }
     }
 
-    func toggle() {
-        if isLocked {
-            unlock()
+    func pause(_ reason: LockPause = .manual) {
+        guard canPause else { return }
+        selectionFailure = nil
+        lockState.pause = reason
+        handleInputSourceChange()
+    }
+
+    func pause(minutes: Int) {
+        guard minutes > 0 else { return }
+        pause(.until(scheduler.now.addingTimeInterval(TimeInterval(minutes) * 60)))
+    }
+
+    func pauseInCurrentApplication() {
+        if let foregroundApplication {
+            pause(.application(foregroundApplication))
+        }
+    }
+
+    func resume() {
+        guard isPaused else { return }
+        lockState.pause = nil
+        lockState.resetAttempts()
+        refreshSources()
+        handleInputSourceChange()
+    }
+
+    func togglePause() {
+        if isPaused {
+            resume()
         } else {
-            lockCurrentInputSource()
+            pause()
         }
     }
 
-    private func setupInputSourceChangeObservers() {
-        let distributedCenter = DistributedNotificationCenter.default()
-        notificationObservers.append(distributedCenter.addObserver(
-            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.handleInputSourceChange()
-        })
-
-        notificationObservers.append(distributedCenter.addObserver(
-            forName: NSNotification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.loadAvailableInputSources()
-            self?.refreshLockedInputSource()
-            self?.handleInputSourceChange()
-        })
-
-        notificationObservers.append(NotificationCenter.default.addObserver(
-            forName: NSTextInputContext.keyboardSelectionDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.handleInputSourceChange()
-        })
-
-        notificationObservers.append(NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.handleInputSourceChange()
-        })
+    func retry() {
+        if let selectionFailure {
+            lockInputSource(selectionFailure)
+        } else if let lockedInputSource {
+            lockInputSource(lockedInputSource)
+        } else if status == .restoreUnavailable {
+            startupRetries = StartupLockRestoreRetryState()
+            refreshSources()
+            attemptStartupRestore()
+        }
     }
 
-    private func handleInputSourceChange() {
-        updateCurrentInputSourceName()
-        enforceLockedInputSource()
+    // MARK: - Input source changes
+
+    func applicationDidActivate(_ application: ForegroundApplication) {
+        // Opening our popover temporarily activates LockInput itself.
+        guard application.processID != ProcessInfo.processInfo.processIdentifier else { return }
+        if foregroundApplication?.processID != application.processID {
+            foregroundApplication = application
+            // A different document owner can legitimately choose another input source.
+            lockState.resetAttempts()
+        }
+        handleInputSourceChange()
     }
 
-    private func lock(source: TISInputSource) {
-        let sourceID = getInputSourceID(source)
-        guard !sourceID.isEmpty else { return }
-
-        lockState.lock(inputSourceID: sourceID)
-        startupLockPreferences.saveLockedInputSourceID(sourceID)
-        didFailStartupLockRestore = false
-        stopStartupRestoreTimer()
-        syncPublishedLockState()
-        startEnforcementTimer()
+    func setSessionActive(_ active: Bool) {
+        isSessionActive = active
+        scheduledCheck = nil
+        guard active else { return }
+        refreshSources()
+        refreshCurrentSource()
+        if status == .restoring {
+            attemptStartupRestore()
+        } else if pendingSelection != nil {
+            finishPendingSelection()
+        } else if isLocked {
+            reconcileLock()
+        }
     }
 
-    private func restoreStartupLockIfNeeded() {
-        guard startupLockPreferences.restoreCandidateInputSourceID != nil else { return }
-        attemptStartupLockRestore()
-    }
-
-    private func attemptStartupLockRestore() {
-        guard let inputSourceID = startupLockPreferences.restoreCandidateInputSourceID else {
-            stopStartupRestoreTimer()
+    func availableInputSourcesDidChange() {
+        // The wake handler reloads both the list and any in-flight selection together.
+        guard isSessionActive else { return }
+        refreshSources()
+        if let pendingSelection, !isEnabled(pendingSelection) {
+            refreshCurrentSource()
+            rejectSelection(pendingSelection)
             return
         }
+        if status == .unavailable, let lockedInputSource, isEnabled(lockedInputSource) {
+            lockState.resetAttempts()
+        }
+        handleInputSourceChange()
+    }
 
-        let didSelectInputSource: Bool
-        if let source = inputSource(withID: inputSourceID) {
-            didSelectInputSource = restoreStartupInputSource(source)
+    func handleInputSourceChange() {
+        guard !isSelecting, isSessionActive else { return }
+        refreshCurrentSource()
+        if let pendingSelection {
+            if currentSource?.id == pendingSelection.id { finishPendingSelection() }
+            return
+        }
+        if status == .restoring {
+            if let currentSource, currentSource.id == startupLockPreferences.restoreCandidateInputSourceID,
+                isEnabled(currentSource)
+            {
+                confirmLock(currentSource)
+            }
+            return
+        }
+        if isLocked { reconcileLock() }
+    }
+
+    private func refreshCurrentSource() {
+        let current = client.currentSource()
+        if current != currentSource { currentSource = current }
+    }
+
+    private func refreshSources() {
+        let sources = client.availableSources()
+        if sources != availableInputSources { availableInputSources = sources }
+    }
+
+    private func isEnabled(_ source: KeyboardInputSource) -> Bool {
+        availableInputSources.contains { $0.id == source.id }
+    }
+
+    private func requestSelection(_ source: KeyboardInputSource) -> Bool {
+        // Ignore synchronous selection notifications. Read back once the request returns.
+        isSelecting = true
+        defer { isSelecting = false }
+        let accepted = client.selectSource(id: source.id)
+        refreshCurrentSource()
+        return accepted
+    }
+
+    private func finishPendingSelection() {
+        guard let pendingSelection else { return }
+        if currentSource?.id == pendingSelection.id, isEnabled(pendingSelection) {
+            confirmLock(pendingSelection)
         } else {
-            didSelectInputSource = false
-        }
-
-        switch startupRestoreRetryState.action(afterInputSourceSelectionSucceeded: didSelectInputSource) {
-        case .restored:
-            stopStartupRestoreTimer()
-        case .retry:
-            scheduleStartupLockRestoreRetry()
-        case .unavailable:
-            didFailStartupLockRestore = true
-            stopStartupRestoreTimer()
+            rejectSelection(pendingSelection)
         }
     }
 
-    private func scheduleStartupLockRestoreRetry() {
-        guard startupRestoreTimer == nil else { return }
-
-        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.startupRestoreTimer = nil
-            self.attemptStartupLockRestore()
-        }
-        startupRestoreTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
+    private func rejectSelection(_ source: KeyboardInputSource) {
+        cancelPendingWork()
+        selectionFailure = source
+        reconcileLock()
     }
 
-    private func stopStartupRestoreTimer() {
-        startupRestoreTimer?.invalidate()
-        startupRestoreTimer = nil
+    private func confirmLock(_ source: KeyboardInputSource) {
+        cancelPendingWork()
+        lockState.lock(source)
+        startupLockPreferences.saveLockedInputSourceID(source.id)
+        selectionFailure = nil
+        reconcileLock()
     }
 
-    private func restoreStartupInputSource(_ source: TISInputSource) -> Bool {
-        guard selectInputSource(source) else { return false }
-        lock(source: source)
-        updateCurrentInputSourceName()
-        enforceLockedInputSource()
-        return true
-    }
+    // MARK: - Launch recovery
 
-    private func syncPublishedLockState() {
-        isLocked = lockState.isLocked
-        lockedInputSourceID = lockState.lockedInputSourceID
-        refreshLockedInputSource()
-    }
-
-    private func refreshLockedInputSource() {
-        guard let lockedInputSourceID = lockState.lockedInputSourceID else {
-            lockedInputSource = nil
-            return
-        }
-
-        lockedInputSource = inputSource(withID: lockedInputSourceID)
-    }
-
-    private func inputSource(withID inputSourceID: String) -> TISInputSource? {
-        if let source = availableInputSources.first(where: { getInputSourceID($0) == inputSourceID }) {
-            return source
-        }
-
-        loadAvailableInputSources()
-        return availableInputSources.first { getInputSourceID($0) == inputSourceID }
-    }
-
-    private func enforceLockedInputSource() {
-        guard lockState.isLocked, !isEnforcingLockedSource else { return }
-        guard let lockedInputSourceID = lockState.lockedInputSourceID else { return }
-        guard let currentSource = getCurrentInputSource() else { return }
-        let currentID = getInputSourceID(currentSource)
-        guard currentID != lockedInputSourceID else { return }
-
-        if shouldAllowTemporaryInputSource(currentSource, whileLockedTo: lockedInputSourceID) {
-            refreshLockedInputSource()
-            return
-        }
-
-        guard let lockedSource = inputSource(withID: lockedInputSourceID) else { return }
-
-        isEnforcingLockedSource = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
-            guard let self else { return }
-            guard self.lockState.matchesLockedInputSourceID(lockedInputSourceID) else {
-                self.isEnforcingLockedSource = false
+    private func attemptStartupRestore() {
+        guard let id = startupLockPreferences.restoreCandidateInputSourceID else { return }
+        refreshCurrentSource()
+        let target = availableInputSources.first { $0.id == id }
+        if let target, currentSource != nil, currentSource?.id != id, !client.isSecureInputEnabled {
+            guard startupRetries.reserveSelectionRequest() else {
+                status = .restoreUnavailable
                 return
             }
+            _ = requestSelection(target)
+        }
 
-            if !self.selectInputSource(lockedSource),
-               let refreshedSource = self.inputSource(withID: lockedInputSourceID) {
-                _ = self.selectInputSource(refreshedSource)
+        let confirmed = target != nil && currentSource?.id == id
+        switch startupRetries.action(afterInputSourceSelectionSucceeded: confirmed) {
+        case .restored:
+            if let target { confirmLock(target) }
+        case .retry:
+            status = .restoring
+            schedule(after: 1) { manager in
+                manager.refreshSources()
+                manager.attemptStartupRestore()
             }
-            self.refreshLockedInputSource()
-            self.isEnforcingLockedSource = false
+        case .unavailable:
+            status = .restoreUnavailable
         }
     }
 
-    private func shouldAllowTemporaryInputSource(_ source: TISInputSource, whileLockedTo lockedInputSourceID: String) -> Bool {
-        guard let lockedSource = inputSource(withID: lockedInputSourceID) else { return false }
+    // MARK: - Automatic correction
 
-        return TemporaryInputSourcePolicy.shouldAllowTemporaryASCIILayout(
-            currentIsKeyboardLayout: isKeyboardLayout(source),
-            currentIsASCIICapable: isASCIICapableInputSource(source),
-            lockedIsKeyboardLayout: isKeyboardLayout(lockedSource),
-            isCapsLockEnabled: NSEvent.modifierFlags.contains(.capsLock)
+    private func reconcileLock(canSwitch: Bool = false) {
+        guard isSessionActive else { return }
+        if lockState.pause?.hasEnded(now: scheduler.now, foreground: foregroundApplication) == true {
+            lockState.pause = nil
+            lockState.resetAttempts()
+        }
+        let next = lockState.status(
+            current: currentSource,
+            targetAvailable: lockedInputSource.map(isEnabled) ?? false,
+            capsLock: client.isCapsLockEnabled,
+            secureInput: client.isSecureInputEnabled
         )
+        if next == .locked, let selectionFailure, selectionFailure.id == lockedInputSourceID {
+            self.selectionFailure = nil
+        }
+        if next != status {
+            scheduledCheck = nil
+            status = next
+        }
+        // Coalesce notifications without postponing an already scheduled correction.
+        guard scheduledCheck == nil else { return }
+        switch next {
+        case .correcting:
+            if canSwitch, currentSource != nil {
+                correctSource()
+            } else {
+                schedule(after: currentSource == nil ? 1 : 0.08) { manager in
+                    manager.refreshCurrentSource()
+                    manager.reconcileLock(canSwitch: true)
+                }
+            }
+        case .paused(.until(let deadline)):
+            schedule(after: max(0.01, deadline.timeIntervalSince(scheduler.now))) { manager in
+                manager.handleInputSourceChange()
+            }
+        case .secureInput:
+            schedule(after: 1) { manager in manager.handleInputSourceChange() }
+        case .locked, .temporaryASCII:
+            // Notifications are primary. Poll faster only while waiting for Caps Lock release.
+            schedule(after: next == .temporaryASCII ? 0.35 : 3) { manager in
+                manager.handleInputSourceChange()
+            }
+        default:
+            break
+        }
     }
 
-    private func startEnforcementTimer() {
-        guard enforcementTimer == nil else { return }
-
-        enforcementTimer = Timer(timeInterval: 0.35, repeats: true) { [weak self] _ in
-            self?.enforceLockedInputSource()
+    private func correctSource() {
+        guard let target = lockedInputSource else { return }
+        guard lockState.allowAutomaticSwitch(at: scheduler.now) else {
+            status = .blocked
+            return
         }
-        if let enforcementTimer {
-            RunLoop.main.add(enforcementTimer, forMode: .common)
+        let accepted = requestSelection(target)
+        if !accepted { refreshSources() }
+        if currentSource?.id != target.id, isEnabled(target) {
+            schedule(after: 0.35) { manager in
+                manager.refreshCurrentSource()
+                manager.reconcileLock(canSwitch: true)
+            }
+        } else {
+            reconcileLock()
         }
     }
 
-    private func stopEnforcementTimer() {
-        enforcementTimer?.invalidate()
-        enforcementTimer = nil
+    private func cancelPendingWork() {
+        scheduledCheck = nil
+        pendingSelection = nil
+    }
+
+    private func schedule(after delay: TimeInterval, _ work: @escaping (InputMethodManager) -> Void) {
+        scheduledCheck = scheduler.schedule(after: delay) { [weak self] in
+            guard let self else { return }
+            self.scheduledCheck = nil
+            work(self)
+        }
     }
 }

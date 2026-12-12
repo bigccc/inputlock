@@ -1,16 +1,8 @@
-//
-//  LanguageManager.swift
-//  lockinput
-//
-//  Created by dave on 2025/12/19.
-//
-
-import Foundation
-import SwiftUI
 import Combine
+import Foundation
 
 enum AppLanguage: String, CaseIterable, Identifiable {
-    case system = "system"
+    case system
     case english = "en"
     case chinese = "zh-Hans"
     case french = "fr"
@@ -19,78 +11,61 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .system: return String(localized: "language.system")
-        case .english: return String(localized: "language.en")
-        case .chinese: return String(localized: "language.zh-Hans")
-        case .french: return String(localized: "language.fr")
-        case .german: return String(localized: "language.de")
-        case .japanese: return String(localized: "language.ja")
-        }
-    }
-
-    var locale: Locale? {
-        switch self {
-        case .system: return nil
-        case .english: return Locale(identifier: "en")
-        case .chinese: return Locale(identifier: "zh-Hans")
-        case .french: return Locale(identifier: "fr")
-        case .german: return Locale(identifier: "de")
-        case .japanese: return Locale(identifier: "ja")
-        }
+    func displayName(with manager: LanguageManager) -> String {
+        "language.\(rawValue)".localized(with: manager)
     }
 }
 
-class LanguageManager: ObservableObject {
+final class LanguageManager: ObservableObject {
     static let shared = LanguageManager()
 
-    @AppStorage("selectedLanguage") private var storedLanguage: String = AppLanguage.system.rawValue
+    private let defaults: UserDefaults
+    private let preferredLanguages: () -> [String]
+    private var bundle: Bundle = .main
 
     @Published var currentLanguage: AppLanguage {
         didSet {
-            storedLanguage = currentLanguage.rawValue
+            defaults.set(currentLanguage.rawValue, forKey: "selectedLanguage")
             applyLanguage()
         }
     }
 
-    @Published var bundle: Bundle = .main
-
-    init() {
-        let stored = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "selectedLanguage") ?? "system") ?? .system
-        self.currentLanguage = stored
+    init(
+        defaults: UserDefaults = .standard,
+        preferredLanguages: @escaping () -> [String] = { Locale.preferredLanguages }
+    ) {
+        self.defaults = defaults
+        self.preferredLanguages = preferredLanguages
+        let stored = defaults.string(forKey: "selectedLanguage") ?? AppLanguage.system.rawValue
+        currentLanguage = AppLanguage(rawValue: stored) ?? .system
         applyLanguage()
     }
 
     func applyLanguage() {
-        let languageCode: String
-
-        if currentLanguage == .system {
-            languageCode = Locale.preferredLanguages.first ?? "en"
-        } else {
-            languageCode = currentLanguage.rawValue
+        let supported = AppLanguage.allCases.filter { $0 != .system }.map(\.rawValue)
+        let preferences = currentLanguage == .system ? preferredLanguages() : [currentLanguage.rawValue]
+        let matches = Bundle.preferredLocalizations(from: supported, forPreferences: preferences)
+        for code in matches + [AppLanguage.english.rawValue] {
+            if let url = Bundle.main.url(forResource: code, withExtension: "lproj"),
+                let localized = Bundle(url: url)
+            {
+                if localized != bundle {
+                    objectWillChange.send()
+                    bundle = localized
+                }
+                return
+            }
         }
-
-        if let path = Bundle.main.path(forResource: languageCode, ofType: "lproj"),
-           let bundle = Bundle(path: path) {
-            self.bundle = bundle
-        } else if let path = Bundle.main.path(forResource: "en", ofType: "lproj"),
-                  let bundle = Bundle(path: path) {
-            self.bundle = bundle
-        } else {
-            self.bundle = .main
-        }
-
-        objectWillChange.send()
     }
 
     func localizedString(_ key: String) -> String {
-        return bundle.localizedString(forKey: key, value: nil, table: nil)
+        bundle.localizedString(forKey: key, value: nil, table: nil)
     }
 }
 
 extension String {
-    func localized(with manager: LanguageManager) -> String {
-        return manager.localizedString(self)
+    func localized(with manager: LanguageManager, _ arguments: CVarArg...) -> String {
+        let format = manager.localizedString(self)
+        return arguments.isEmpty ? format : String(format: format, arguments: arguments)
     }
 }

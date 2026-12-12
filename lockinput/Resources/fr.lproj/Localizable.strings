@@ -14,7 +14,7 @@
 "menu.quit" = "Quitter";
 
 /* Settings */
-"settings.launchAtLogin" = "Lancer au démarrage";
+"settings.launchAtLogin" = "Ouvrir à la connexion";
 "settings.restoreLockOnLaunch" = "Restaurer le verrouillage au lancement";
 "settings.language" = "Langue";
 
@@ -26,5 +26,54 @@
 "language.de" = "Deutsch";
 "language.ja" = "日本語";
 
-/* Accessibility */
-"accessibility.lockIcon" = "État du verrouillage de saisie";
+/* Lock state */
+"status.unknown" = "Inconnue";
+"status.restoring" = "Restauration en cours";
+"status.selecting" = "Changement de source";
+"status.lockedTarget" = "Verrouillée · %@";
+"status.correcting" = "Rétablissement · %@";
+"status.paused" = "En pause · %@";
+"status.current" = "Source active · %@";
+"status.temporaryASCII" = "Saisie temporaire · %@";
+"status.resumeTime" = "Reprise du verrouillage à %@.";
+"status.resumeApp" = "Le verrouillage reprendra en quittant %@.";
+"status.secureInput" = "Le verrouillage reprendra à la fin de la saisie sécurisée.";
+"status.blocked" = "Après plusieurs tentatives, le verrouillage est en pause.";
+"status.missing" = "Source indisponible. Réactivez-la pour reprendre le verrouillage.";
+"status.switchFailed" = "Impossible de passer à %@.";
+"status.noSources" = "Aucune source disponible";
+
+/* Actions */
+"button.cancel" = "Annuler";
+"button.forget" = "Oublier";
+"button.retry" = "Réessayer";
+
+/* Pausing */
+"pause.menu" = "Pause";
+"pause.manual" = "Pause jusqu’à la reprise manuelle";
+"pause.resume" = "Reprendre";
+"pause.five" = "Pause de 5 minutes";
+"pause.fifteen" = "Pause de 15 minutes";
+"pause.application" = "Pause jusqu’à la sortie de %@";
+
+/* Preferences */
+"settings.title" = "Réglages";
+"settings.back" = "Retour aux sources";
+"settings.showCurrent" = "Afficher la source dans la barre des menus";
+"settings.shortcuts" = "Raccourcis globaux";
+
+/* Login items */
+"login.approval" = "Autorisez le lancement à l’ouverture de session dans Réglages Système.";
+"login.failed" = "Échec de la mise à jour. Vérifiez les réglages d’ouverture de session.";
+"login.settings" = "Ouvrir les réglages d’ouverture";
+
+/* Keyboard shortcuts */
+"shortcut.lock" = "Verrouiller ou déverrouiller";
+"shortcut.pause" = "Mettre en pause ou reprendre";
+"shortcut.failed" = "Le raccourci %@ est indisponible. Vérifiez les conflits.";
+
+/* Input source rows */
+"source.current" = "Source active";
+"source.target" = "Source à verrouiller";
+"source.hint" = "Activer et verrouiller cette source";
+"source.lock" = "Activer et verrouiller %@";

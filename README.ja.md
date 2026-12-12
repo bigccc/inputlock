@@ -1,47 +1,51 @@
 # LockInput
 
-既定の README: [简体中文](README.md)
+[简体中文](README.md) | [English](README.en.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | 日本語
 
-他の言語: [English](README.en.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | 日本語
+LockInput は macOS のメニューバーから使える軽量アプリです。アプリの切り替えなどで入力ソースが変わると、指定した入力ソースに自動で戻します。別の言語で入力したいときはロックを一時停止できます。
 
-LockInput は、現在の入力方式を固定する軽量な macOS メニューバーアプリです。文章作成、開発作業、アプリ間の移動中に入力方式が誤って切り替わることを減らします。
+画面例にはテスト用の入力ソースを使っています。鍵のマークはロック対象、チェックマークは現在使用中の入力ソースを示します。
 
-## 機能
-
-- 現在の入力方式を固定し、別の入力ソースに切り替わった場合は自動的に戻す
-- 中国語系の入力方式を固定している場合、Caps Lock で一時的に ABC/ASCII 配列へ切り替え可能
-- Dock アイコンを表示せず、メニューバーで動作
-- 左クリックで入力ソース一覧を開き、右クリックでクイック操作を開く
-- English、简体中文、Français、Deutsch、日本語に対応
-- macOS 13.0 以降でログイン時に起動可能
-
-## 必要環境
-
-- macOS 12.0 Monterey 以降
-- ログイン時に起動する機能は macOS 13.0 以降が必要です
+<img src="docs/screenshots/ja-temporary.png" width="320" alt="拼音をロックしたまま一時的に ABC で入力する画面"> <img src="docs/screenshots/ja-settings.png" width="320" alt="言語、起動時の動作、ショートカットの設定画面">
 
 ## インストール
 
-GitHub Releases からのインストールを推奨します。
+macOS 12 Monterey 以降に対応しています。ログイン時の自動起動には macOS 13 以降が必要です。
 
-1. [Releases](https://github.com/bigccc/inputlock/releases) ページを開きます。
-2. 最新の `LockInput-1.0.dmg` をダウンロードします。
-3. DMG を開き、`lockinput.app` を `Applications` にドラッグします。
-4. `Applications` から LockInput を起動します。
+1. [GitHub Releases](https://github.com/bigccc/inputlock/releases) でバージョンを選び、リリースノートを確認して該当する DMG をダウンロードします。
+2. DMG を開き、`lockinput.app` を「アプリケーション」フォルダにドラッグします。
+3. 「アプリケーション」から LockInput を起動します。鍵のアイコンはメニューバーに表示され、Dock には表示されません。
 
-現在のリリースは Apple の公証を受けていません。初回起動時に macOS によりブロックされた場合は、システム設定 > プライバシーとセキュリティで許可するか、Control キーを押しながらアプリをクリックして「開く」を選択してください。
+この説明はリポジトリ内のソースコードに対応しています。配布版の機能、署名、公証の状況は各リリースノートをご確認ください。ローカルビルドでは Apple の公証は自動実行されません。
 
 ## 使い方
 
-- メニューバーのロックアイコンを左クリック: メインパネルを開く
-- メニューバーのロックアイコンを右クリック: クイック操作メニューを開く
-- 一覧内の入力方式をクリック: その入力方式に切り替えて固定する
-- 固定 / 解除ボタン: 現在の入力ソースを固定、または固定を解除
-- 中国語系の入力方式を固定している場合、Caps Lock で一時的に ABC/ASCII 配列を使用できます。固定した入力方式に戻すと固定状態は維持されます
-- 下部の言語メニュー: インターフェイス言語を変更
-- ログイン時に起動を有効化: macOS 13.0 以降でログイン後に自動起動
+- **入力ソースをロックする**にはメニューバーの鍵をクリックし、一覧から入力ソースを選びます。「ロック」を押すと現在の入力ソースを固定します。右クリックまたは Control キーを押しながらクリックするとクイックメニューが開きます。
+- ABC などの ASCII キーボード配列を一時的に使うには、macOS の入力ソース設定で Caps Lock キーによる切り替えを有効にします。拼音などをロックしたまま、Caps Lock で一時的に ABC に切り替えられます。
+- **一時停止**では、手動で再開するまで、5 分間、15 分間、または現在のアプリを離れるまでのいずれかを選べます。例えばターミナルで一時停止して ABC に切り替えると、書類に戻ったときに拼音が復元されます。次にターミナルを開いたときは自動で一時停止しません。
+- **解除**すると自動切り替えと復元待ちの処理を取り消し、保存したロック対象を消去します。現在の入力ソースは変わりません。
+- 切り替えに失敗した場合は、最後に確認できたロック対象を保持します。削除した入力ソースは再度有効にするとロックが再開します。別のアプリと切り替えが競合した場合は自動切り替えを一時停止します。競合の解消後に再試行してください。
 
-## ソースから実行
+## 設定とショートカット
+
+パネル下部の「設定」で、表示言語、メニューバーへの入力ソース表示、起動時の動作を変更できます。「起動時に前回のロックを復元」は初期設定で有効です。「ログイン時に起動」は macOS が個別に管理します。承認が必要な場合はパネルからシステム設定のログイン項目を開けます。
+
+以下のグローバルショートカットは初期設定では無効です。個別に有効にできます。
+
+| ショートカット | 操作 |
+| --- | --- |
+| ⌃⌥⌘L | 現在の入力ソースをロック、またはロックを解除 |
+| ⌃⌥⌘P | ロックを一時停止、または再開 |
+
+登録できないショートカットは無効のままとなり、メッセージが表示されます。一時停止はアプリの終了時に解除されます。
+
+## プライバシーと互換性
+
+LockInput は入力ソース、Caps Lock とセキュア入力の状態、現在のアプリの情報を参照します。入力したテキストの読み取りや送信は行いません。設定とロック対象の識別子は Mac に保存されます。現在のアプリ名とプロセス ID はメモリ内でのみ使用します。有効にしたショートカットだけをシステムに登録します。
+
+macOS がセキュア入力を通知している間は自動切り替えを一時停止します。この状態だけですべてのパスワード欄を判別することはできません。サードパーティ製の入力方式が複数のモードで同じ入力ソースを使う場合、LockInput ではそれらのモードを区別できません。
+
+## ビルドとテスト
 
 ```bash
 git clone https://github.com/bigccc/inputlock.git
@@ -49,66 +53,33 @@ cd inputlock
 open lockinput.xcodeproj
 ```
 
-Xcode で `lockinput` scheme を選択して実行します。
-
-## リリースパッケージのビルド
-
-`xcodebuild` が Command Line Tools を指している場合は、完全版の Xcode に切り替えます。
+Xcode では `lockinput` スキームを選択します。ターミナルでは次のコマンドで現在のシェルに Xcode を指定し、テストとビルドを実行できます。
 
 ```bash
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -project lockinput.xcodeproj -scheme lockinput \
+  -destination 'platform=macOS' -derivedDataPath build-test test
+xcodebuild -project lockinput.xcodeproj -scheme lockinput \
+  -configuration Release -destination 'generic/platform=macOS' \
+  -derivedDataPath build clean build
+./scripts/create-dmg.sh --no-finder
+app=build/Build/Products/Release/lockinput.app
+version=$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")
+./scripts/verify-dmg.sh "LockInput-$version.dmg" "$app"
 ```
 
-Release app をビルドします。
-
-```bash
-xcodebuild -project lockinput.xcodeproj \
-           -scheme lockinput \
-           -configuration Release \
-           -derivedDataPath build \
-           clean build
-```
-
-DMG を作成します。
-
-```bash
-./scripts/create-dmg.sh
-```
-
-生成されるファイル:
-
-```text
-LockInput-1.0.dmg
-```
+スクリプトはアプリのバージョンを読み取り、`LockInput-<バージョン>.dmg` を生成します。`--no-finder` を省略すると Finder でインストール画面のアイコンを配置します。`swift scripts/generate-app-icon.swift` でアプリアイコンを再生成できます。
 
 ## プロジェクト構成
 
-```text
-lockinput/
-├── lockinputApp.swift        # アプリのエントリーポイントとメニューバー設定
-├── ContentView.swift         # メインパネル UI
-├── InputMethodManager.swift  # 入力ソースの検出、切り替え、固定処理
-├── InputSourceLockState.swift # 固定状態モデル
-├── LanguageManager.swift     # 実行時の言語切り替え
-├── Info.plist                # アプリのメタデータ
-├── Assets.xcassets/          # アイコンとアセット
-└── Resources/
-    ├── en.lproj/             # 英語
-    ├── zh-Hans.lproj/        # 簡体字中国語
-    ├── fr.lproj/             # フランス語
-    ├── de.lproj/             # ドイツ語
-    └── ja.lproj/             # 日本語
-```
+- `lockinputApp.swift`、`ContentView.swift`、`SettingsView.swift`、`QuickMenuController.swift` がメニューバー、メインパネル、設定、クイックメニューを管理します。
+- `InputMethodManager.swift` と `InputSourceLockState.swift` がロック、一時停止、復元を制御します。
+- `KeyboardInputSource.swift` は Carbon API を使用します。`InputSourceMonitor.swift` は入力ソース、アプリ、セッションの変更を監視します。
+- `GlobalShortcuts.swift`、`LoginItemManager.swift`、`LanguageManager.swift` はそれぞれショートカット、ログイン項目、言語を管理します。
+- テストは `Tests/`、ツールは `scripts/` にあります。
 
-## ローカライズ
-
-言語を追加する手順:
-
-1. `lockinput/Resources/` に新しい `.lproj` フォルダを作成します。
-2. 既存の `Localizable.strings` をコピーして翻訳します。
-3. `lockinput.xcodeproj/project.pbxproj` の `knownRegions` に言語コードを追加します。
-4. `LanguageManager.swift` の `AppLanguage` enum に言語を追加します。
+言語を追加する場合は `lockinput/Resources/` に対応する `.lproj` フォルダを作成し、書式指定子を維持して `Localizable.strings` を翻訳します。`knownRegions`、`LanguageManager.swift` の `AppLanguage` 列挙型、各翻訳の言語名も更新してください。
 
 ## ライセンス
 
-このリポジトリには現在、個別の `LICENSE` ファイルは含まれていません。
+現在、このリポジトリには独立した `LICENSE` ファイルはありません。
